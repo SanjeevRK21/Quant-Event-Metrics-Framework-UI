@@ -22,6 +22,7 @@ const TABS = [
   { id: "stability", label: "Stability" },
   { id: "drawdown_events", label: "Drawdown Events" },
   { id: "investment", label: "Investment" },
+  { id: "ai_verdict", label: "AI Verdict" },
 ];
 
 export default function AnalyzeClient({ params }: { params: Promise<{ ticker: string }> }) {
@@ -39,6 +40,9 @@ export default function AnalyzeClient({ params }: { params: Promise<{ ticker: st
   const [marketSeries, setMarketSeries] = useState<MarketSeriesResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [verdict, setVerdict] = useState<string | null>(null);
+  const [verdictLoading, setVerdictLoading] = useState(false);
+  const [verdictError, setVerdictError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!ticker || !startDate || !endDate) return;
@@ -83,6 +87,32 @@ export default function AnalyzeClient({ params }: { params: Promise<{ ticker: st
         </button>
       </div>
     );
+  }
+
+  async function fetchVerdict() {
+    if (!metrics) return;
+    setVerdictLoading(true);
+    setVerdictError(null);
+    setVerdict(null);
+    try {
+      const res = await fetch("/api/verdict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticker,
+          start_date: startDate,
+          end_date: endDate,
+          metrics: metrics.metrics,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to get verdict");
+      setVerdict(data.verdict);
+    } catch (e) {
+      setVerdictError(e instanceof Error ? e.message : "Unknown error");
+    } finally {
+      setVerdictLoading(false);
+    }
   }
 
   if (!metrics || !series || !marketSeries) return null;
@@ -145,6 +175,58 @@ export default function AnalyzeClient({ params }: { params: Promise<{ ticker: st
         {activeTab === "stability" && <StabilitySection metrics={metrics} series={series} />}
         {activeTab === "drawdown_events" && <DrawdownEventsSection metrics={metrics} />}
         {activeTab === "investment" && <InvestmentSection metrics={metrics} series={series} />}
+        {activeTab === "ai_verdict" && (
+          <div className="max-w-2xl mx-auto py-6 flex flex-col gap-6">
+            <div>
+              <h2 className="text-lg font-semibold mb-1">AI Verdict</h2>
+              <p className="text-xs text-zinc-500">
+                Groq LLM analysis of all metrics for {ticker} ({startDate} → {endDate})
+              </p>
+            </div>
+
+            {!verdict && !verdictLoading && (
+              <button
+                onClick={fetchVerdict}
+                className="self-start px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition-colors"
+              >
+                Get AI Verdict
+              </button>
+            )}
+
+            {verdictLoading && (
+              <div className="flex items-center gap-3 text-zinc-400 text-sm">
+                <div className="w-5 h-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                Analysing metrics…
+              </div>
+            )}
+
+            {verdictError && (
+              <div className="flex flex-col gap-3">
+                <p className="text-red-400 text-sm">{verdictError}</p>
+                <button
+                  onClick={fetchVerdict}
+                  className="self-start px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm transition-colors"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {verdict && (
+              <div className="flex flex-col gap-4">
+                <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                  {verdict}
+                </div>
+                <button
+                  onClick={fetchVerdict}
+                  className="self-start px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-400 transition-colors"
+                >
+                  Regenerate
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </main>
     </div>
   );
