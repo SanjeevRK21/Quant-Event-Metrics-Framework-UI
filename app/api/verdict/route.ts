@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
     const prompt = buildPrompt(ticker, start_date, end_date, metrics);
 
     const completion = await groq.chat.completions.create({
-      model: "llama3-70b-8192",
+      model: "llama-3.1-8b-instant",
       messages: [{ role: "user", content: prompt }],
       temperature: 0.4,
       max_tokens: 600,
