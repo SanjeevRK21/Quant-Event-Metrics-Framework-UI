@@ -1,7 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import Groq from "groq-sdk";
 
+const PREFERRED_MODELS = [
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
+  "gemma2-9b-it",
+  "mixtral-8x7b-32768",
+];
+
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+let _resolvedModel: string | null = null;
+
+async function getModel(): Promise<string> {
+  if (_resolvedModel) return _resolvedModel;
+  try {
+    const available = new Set((await groq.models.list()).data.map((m) => m.id));
+    const skip = ["whisper", "guard", "orpheus", "safeguard"];
+    for (const m of PREFERRED_MODELS) {
+      if (available.has(m)) {
+        _resolvedModel = m;
+        return m;
+      }
+    }
+    const chatModels = [...available].filter((m) => !skip.some((s) => m.includes(s)));
+    if (chatModels.length) {
+      _resolvedModel = chatModels[0];
+      return chatModels[0];
+    }
+  } catch {
+    // fall through to default
+  }
+  _resolvedModel = PREFERRED_MODELS[0];
+  return _resolvedModel;
+}
 
 function buildPrompt(ticker: string, start: string, end: string, metrics: Record<string, unknown>): string {
   const m = metrics as {
@@ -64,9 +95,10 @@ export async function POST(req: NextRequest) {
     }
 
     const prompt = buildPrompt(ticker, start_date, end_date, metrics);
+    const model = await getModel();
 
     const completion = await groq.chat.completions.create({
-      model: "llama-3.1-8b-instant",
+      model,
       messages: [{ role: "user", content: prompt }],
       temperature: 0.4,
       max_tokens: 600,
