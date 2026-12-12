@@ -8,11 +8,20 @@ const PREFERRED_MODELS = [
   "mixtral-8x7b-32768",
 ];
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+let _groq: Groq | null = null;
 let _resolvedModel: string | null = null;
+
+function getGroq(): Groq {
+  if (!process.env.GROQ_API_KEY) {
+    throw new Error("GROQ_API_KEY is not set. Add it to .env.local");
+  }
+  if (!_groq) _groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+  return _groq;
+}
 
 async function getModel(): Promise<string> {
   if (_resolvedModel) return _resolvedModel;
+  const groq = getGroq();
   try {
     const available = new Set((await groq.models.list()).data.map((m) => m.id));
     const skip = ["whisper", "guard", "orpheus", "safeguard"];
@@ -96,6 +105,7 @@ export async function POST(req: NextRequest) {
 
     const prompt = buildPrompt(ticker, start_date, end_date, metrics);
     const model = await getModel();
+    const groq = getGroq();
 
     const completion = await groq.chat.completions.create({
       model,
